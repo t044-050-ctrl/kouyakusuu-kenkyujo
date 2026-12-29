@@ -1,0 +1,1439 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>公約数研究所</title>
+  <!-- ファビコン（💎ダイヤモンドのSVGアイコン） -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='16,10 48,10 60,24 32,56 4,24' fill='%2338bdf8' stroke='%230284c7' stroke-width='3' stroke-linejoin='round'/%3E%3Cpolygon points='16,10 32,24 4,24' fill='%23bae6fd'/%3E%3Cpolygon points='48,10 60,24 32,24' fill='%237dd3fc'/%3E%3Cpolygon points='32,24 16,10 48,10' fill='%23e0f2fe'/%3E%3Cpolygon points='4,24 32,24 32,56' fill='%230ea5e9' opacity='0.6'/%3E%3C/svg%3E">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- html2canvas（クリア証明書を画像として保存する用） -->
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <!-- Google Fonts: M PLUS Rounded 1c -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* 基本リセットと明るいパステル背景（ラベンダー〜ミント〜クリーム） */
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Yu Gothic', sans-serif;
+      background: linear-gradient(135deg, #ede9fe 0%, #ccfbf1 50%, #fef3c7 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #1e293b;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 16:9 メインステージ */
+    #app-stage {
+      width: min(100vw, 177.78vh);
+      height: min(100vh, 56.25vw);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background-color: rgba(255, 255, 255, 0.94);
+      background-image:
+        radial-gradient(rgba(167, 139, 250, 0.14) 2px, transparent 2px),
+        radial-gradient(rgba(45, 212, 191, 0.16) 2px, transparent 2px);
+      background-size: 36px 36px, 54px 54px;
+      background-position: 0 0, 18px 18px;
+      box-shadow: 0 20px 50px rgba(76, 29, 149, 0.12);
+      border: 3px solid #ffffff;
+      border-radius: 16px;
+    }
+
+    @media (max-width: 900px) {
+      #app-stage {
+        border-radius: 0;
+        border: none;
+      }
+    }
+
+    /* ぷっくりボタンアニメーション */
+    .btn-pop {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+      cursor: pointer;
+    }
+    .btn-pop:active {
+      transform: translateY(2px) scale(0.97);
+    }
+
+    /* 約数コースの数字ボタン */
+    .num-cell {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #ffffff;
+      border: 2px solid #5eead4;
+      border-radius: 10px;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 18px;
+      cursor: pointer;
+      overflow: hidden;
+      min-width: 0;
+      min-height: 0;
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .num-cell:hover {
+      background-color: #f0fdfa;
+      border-color: #0d9488;
+    }
+    .num-cell.correct {
+      background-color: #fef9c3 !important;
+      border-color: #eab308 !important;
+      color: #713f12 !important;
+    }
+    .num-cell.correct::before {
+      content: '💎';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      opacity: 0.48;
+      z-index: 0;
+      animation: moonPop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none;
+    }
+    .num-cell span {
+      position: relative;
+      z-index: 1;
+    }
+
+    @keyframes moonPop {
+      0% { transform: scale(0.3) rotate(-25deg); opacity: 0; }
+      70% { transform: scale(1.2) rotate(8deg); opacity: 0.7; }
+      100% { transform: scale(1) rotate(0deg); opacity: 0.48; }
+    }
+
+    /* 不正解時の揺れ */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-5px); }
+      40%, 80% { transform: translateX(5px); }
+    }
+    .shake {
+      animation: shake 0.38s ease;
+    }
+
+    /* 飛んでいく💎 */
+    .flying-moon {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      font-size: 42px;
+      line-height: 1;
+      filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.85));
+      will-change: transform, left, top, opacity;
+    }
+
+    /* 💎スロットが光るアニメーション */
+    @keyframes slotGlow {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.45) rotate(18deg); }
+      100% { transform: scale(1); }
+    }
+    .slot-glow {
+      animation: slotGlow 0.5s ease;
+    }
+
+    /* ドラッグ用チップ */
+    .drag-chip {
+      cursor: grab;
+      touch-action: none;
+    }
+    .drag-chip:active {
+      cursor: grabbing;
+    }
+
+    /* ドロップ枠のハイライト */
+    .drop-zone.highlight {
+      background-color: #fef08a !important;
+      border-color: #ca8a04 !important;
+      transform: scale(1.04);
+    }
+
+    /* タイル表示アニメーション */
+    @keyframes tileFadeIn {
+      from { opacity: 0; transform: scale(0.6); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .tile-anim {
+      animation: tileFadeIn 0.3s ease forwards;
+      opacity: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 紙吹雪用キャンバス -->
+  <canvas id="confetti-canvas" style="position: fixed; inset: 0; pointer-events: none; z-index: 9000;"></canvas>
+
+  <!-- 16:9 メインステージ -->
+  <div id="app-stage">
+
+    <!-- 共通ヘッダー -->
+    <header style="flex-shrink: 0; z-index: 40;" class="bg-white/95 border-b-2 border-purple-200 px-4 py-2 flex items-center justify-between gap-2 shadow-sm">
+      <!-- 左：ホームボタン & タイトル/コース名 -->
+      <div class="flex items-center gap-2 min-w-0">
+        <button id="btn-home" onclick="goHome()" class="hidden btn-pop bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold px-3 py-1 rounded-full border-2 border-purple-300 text-xs sm:text-sm whitespace-nowrap">
+          🏠 ホーム
+        </button>
+        <div id="header-title" onclick="goHome()" class="font-extrabold text-base sm:text-lg text-purple-700 flex items-center gap-1 cursor-pointer truncate">
+          <span>💎</span>
+          <span>公約数研究所</span>
+        </div>
+        <span id="header-course-badge" class="hidden bg-teal-100 text-teal-800 font-bold text-xs px-2.5 py-0.5 rounded-full border border-teal-200 whitespace-nowrap"></span>
+      </div>
+
+      <!-- 中央：💎コレクション枠（10個でゴール） -->
+      <div class="flex items-center gap-2 bg-amber-50 border-2 border-amber-300 rounded-full px-3.5 py-0.5 shrink-0">
+        <span class="text-xs sm:text-sm font-bold text-amber-800 hidden md:inline">ゴール</span>
+        <div id="moon-slots" class="flex items-center gap-1">
+          <!-- JSで10個生成 -->
+        </div>
+        <span id="moon-count-label" class="text-xs sm:text-sm font-extrabold text-amber-900 ml-1">0/10</span>
+      </div>
+
+      <!-- 右：サウンドON/OFFボタン -->
+      <button id="btn-mute" onclick="toggleMute()" class="btn-pop bg-orange-100 hover:bg-orange-200 text-orange-800 font-bold px-3 py-1 rounded-full border-2 border-orange-300 text-xs sm:text-sm flex items-center gap-1 shrink-0 whitespace-nowrap">
+        <span id="mute-icon">🔊</span>
+        <span id="mute-text">音ON</span>
+      </button>
+    </header>
+
+    <!-- メインコンテンツ領域 -->
+    <main style="flex: 1; min-height: 0; overflow: hidden;" class="w-full p-3 sm:p-4 flex flex-col">
+
+      <!-- ================================================================
+           1. タイトル・コース選択画面
+           ================================================================ -->
+      <section id="screen-home" class="w-full h-full flex flex-col items-center justify-center text-center">
+        <div class="mb-4">
+          <div class="inline-block bg-purple-100 border-2 border-purple-300 text-purple-800 font-bold text-xs sm:text-sm px-3 py-1 rounded-full mb-2">
+            小学5年生 算数ゲーム
+          </div>
+          <h1 class="text-3xl sm:text-5xl font-extrabold text-slate-800 tracking-wide mb-2">
+            <span>💎</span>
+            <span class="text-teal-600">公約数</span><span class="text-purple-600">研究所</span>
+            <span>💎</span>
+          </h1>
+          <p class="text-slate-700 font-bold text-sm sm:text-base">
+            💎を <span class="text-amber-600 text-lg sm:text-xl font-extrabold">10こ</span> あつめて「公約数博士」をめざそう！
+          </p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 sm:gap-5 w-full max-w-4xl">
+          <!-- コース1：約数コース（ミント・ティール系） -->
+          <button onclick="startCourse('divisor')" class="btn-pop bg-white rounded-2xl p-4 sm:p-5 border-4 border-teal-400 shadow-md text-left flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 sm:w-14 sm:h-14 bg-teal-100 rounded-xl flex items-center justify-center text-2xl sm:text-3xl mb-2">
+                🎵
+              </div>
+              <div class="inline-block bg-teal-100 text-teal-800 text-xs font-bold px-2 py-0.5 rounded-full mb-1">コース 1</div>
+              <h2 class="text-base sm:text-xl font-extrabold text-teal-700 mb-1">約数コース</h2>
+              <p class="text-xs sm:text-sm text-slate-700 leading-snug">
+                1からその数までの数字から約数をタップ！<br>
+                ドレミファソラシドで💎があつまるよ！
+              </p>
+            </div>
+            <div class="mt-3 text-right font-extrabold text-teal-600 text-sm">研究する ▶</div>
+          </button>
+
+          <!-- コース2：公約数コース（ラベンダー・バイオレット系） -->
+          <button onclick="startCourse('common')" class="btn-pop bg-white rounded-2xl p-4 sm:p-5 border-4 border-violet-400 shadow-md text-left flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 sm:w-14 sm:h-14 bg-violet-100 rounded-xl flex items-center justify-center text-2xl sm:text-3xl mb-2">
+                ✨
+              </div>
+              <div class="inline-block bg-violet-100 text-violet-800 text-xs font-bold px-2 py-0.5 rounded-full mb-1">コース 2</div>
+              <h2 class="text-base sm:text-xl font-extrabold text-violet-700 mb-1">公約数コース</h2>
+              <p class="text-xs sm:text-sm text-slate-700 leading-snug">
+                小さい数の約数から公約数をさがそう！<br>
+                さいごは最大公約数をわくに入れよう！
+              </p>
+            </div>
+            <div class="mt-3 text-right font-extrabold text-violet-600 text-sm">研究する ▶</div>
+          </button>
+
+          <!-- コース3：教科書チャレンジ（コーラル・ピーチ系） -->
+          <button onclick="startCourse('textbook')" class="btn-pop bg-white rounded-2xl p-4 sm:p-5 border-4 border-orange-300 shadow-md text-left flex flex-col justify-between">
+            <div>
+              <div class="w-11 h-11 sm:w-14 sm:h-14 bg-orange-100 rounded-xl flex items-center justify-center text-2xl sm:text-3xl mb-2">
+                📘
+              </div>
+              <div class="inline-block bg-orange-100 text-orange-800 text-xs font-bold px-2 py-0.5 rounded-full mb-1">コース 3</div>
+              <h2 class="text-base sm:text-xl font-extrabold text-orange-600 mb-1">教科書チャレンジ</h2>
+              <p class="text-xs sm:text-sm text-slate-700 leading-snug">
+                花びんや方眼紙、グループ分けなど、教科書みたいなぶんしょうだい50問！
+              </p>
+            </div>
+            <div class="mt-3 text-right font-extrabold text-orange-500 text-sm">研究する ▶</div>
+          </button>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           2. 約数コース画面（ミント・ティール系）
+           ================================================================ -->
+      <section id="screen-divisor" class="hidden w-full h-full flex flex-col">
+        <div class="bg-white rounded-2xl border-4 border-teal-300 shadow-md p-3 sm:p-4 flex flex-col justify-between h-full gap-2">
+          <div style="flex-shrink: 0;" class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-teal-600 text-white font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full">
+                コース 1
+              </span>
+              <h2 class="text-lg sm:text-2xl font-extrabold text-slate-800">
+                <span id="div-target-label" class="text-teal-600 text-2xl sm:text-3xl">12</span> の約数をさがそう！
+              </h2>
+            </div>
+            <span id="div-progress-badge" class="bg-teal-100 text-teal-800 font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full border border-teal-300">
+              0 / 6 こ
+            </span>
+          </div>
+
+          <div id="div-guide" style="flex-shrink: 0;" class="bg-teal-50 border-2 border-teal-300 text-teal-900 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center">
+            小さい数からじゅんにタップしよう！（1と、もとの整数も約数に入れるよ）
+          </div>
+
+          <div id="div-grid" style="flex: 1; min-height: 0; grid-auto-rows: 1fr;" class="grid grid-cols-6 sm:grid-cols-8 gap-2 p-2.5 bg-teal-50/70 rounded-xl border-2 border-teal-200 overflow-y-auto">
+            <!-- JSで生成 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           3. 公約数コース画面（ラベンダー・バイオレット系）
+           ================================================================ -->
+      <section id="screen-common" class="hidden w-full h-full flex flex-col">
+        <div class="bg-white rounded-2xl border-4 border-violet-300 shadow-md p-3 sm:p-4 flex flex-col justify-between h-full gap-2">
+          <!-- 1. 上部お題バー & STEPバッジ -->
+          <div style="flex-shrink: 0;" class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="common-step-badge" class="bg-violet-600 text-white font-extrabold text-xs sm:text-sm px-3 py-1 rounded-full shadow-sm shrink-0">
+                STEP 1
+              </span>
+              <h2 class="text-lg sm:text-2xl font-extrabold text-slate-800 whitespace-nowrap">
+                <span id="common-nums-label" class="text-violet-600">12 と 18</span> の公約数
+              </h2>
+            </div>
+          </div>
+
+          <!-- 1行ガイドメッセージ -->
+          <div id="common-guide" style="flex-shrink: 0;" class="bg-violet-50 border-2 border-violet-300 text-violet-950 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center shadow-sm truncate">
+            下（いちばん小さい数）の約数から、公約数をすべてタップしよう！
+          </div>
+
+          <!-- 2. 上段：参考（大きい数の約数） -->
+          <div style="flex: 1; min-height: 0;" class="bg-slate-50 p-2 sm:p-3 rounded-xl border-2 border-slate-300 flex items-center gap-3">
+            <div class="shrink-0 w-24 sm:w-28 bg-white border-2 border-teal-300 rounded-xl py-2 px-2 text-center shadow-sm">
+              <div class="text-xs font-bold text-slate-500">さんこう</div>
+              <div id="common-row1-title" class="text-sm sm:text-base font-extrabold text-teal-700">18 の約数</div>
+            </div>
+            <div id="common-row1" class="flex-1 flex flex-wrap overflow-y-auto gap-1.5 sm:gap-2 items-center content-center py-0.5 h-full">
+              <!-- JSで生成 -->
+            </div>
+          </div>
+
+          <!-- 2.5 中段：参考2（3つの数の公約数問題のみ表示） -->
+          <div id="common-row-mid-wrap" style="flex: 1; min-height: 0;" class="hidden bg-slate-50 p-2 sm:p-3 rounded-xl border-2 border-slate-300 flex items-center gap-3">
+            <div class="shrink-0 w-24 sm:w-28 bg-white border-2 border-indigo-300 rounded-xl py-2 px-2 text-center shadow-sm">
+              <div class="text-xs font-bold text-slate-500">さんこう</div>
+              <div id="common-row-mid-title" class="text-sm sm:text-base font-extrabold text-indigo-700">18 の約数</div>
+            </div>
+            <div id="common-row-mid" class="flex-1 flex flex-wrap overflow-y-auto gap-1.5 sm:gap-2 items-center content-center py-0.5 h-full">
+              <!-- JSで生成 -->
+            </div>
+          </div>
+
+          <!-- 2. 下段：操作エリア（小さい数の約数） -->
+          <div style="flex: 1; min-height: 0;" class="bg-violet-50 p-3 sm:p-4 rounded-xl border-4 border-violet-400 flex items-center gap-3 shadow-sm">
+            <div class="shrink-0 w-24 sm:w-28 bg-violet-600 text-white rounded-xl py-2.5 px-2 text-center shadow">
+              <div class="text-xs font-bold text-violet-100">ここをタップ！</div>
+              <div id="common-row2-title" class="text-sm sm:text-base font-extrabold">12 の約数</div>
+            </div>
+            <div id="common-row2" class="flex-1 flex flex-wrap overflow-y-auto gap-2 items-center content-center py-1 h-full">
+              <!-- JSで生成 -->
+            </div>
+          </div>
+
+          <!-- 3. 下部：最大公約数の答え枠エリア -->
+          <div id="common-drag-area" style="flex-shrink: 0; min-height: 6.5rem;" class="bg-slate-100 border-4 border-dashed border-slate-300 rounded-2xl px-4 py-2 flex items-center justify-between gap-4 opacity-80 transition-colors">
+            <!-- 左：見つけた公約数チップ置き場 -->
+            <div class="flex-1 flex flex-col justify-center items-center min-w-0">
+              <p id="common-chips-label" class="font-extrabold text-slate-500 text-xs sm:text-sm mb-1.5 truncate">
+                🔒 公約数をぜんぶ見つけると、ここからえらべるよ
+              </p>
+              <div id="common-chips" class="flex flex-wrap justify-center items-center gap-2 min-h-[3rem]">
+                <span class="text-xs font-bold text-slate-400">STEP 1 をクリアしよう！</span>
+              </div>
+            </div>
+
+            <!-- 中央：最大公約数の答え枠 -->
+            <div class="flex flex-col items-center shrink-0">
+              <span id="common-drop-label" class="text-xs font-extrabold text-slate-500 mb-1">最大公約数</span>
+              <div id="common-drop-zone" class="drop-zone w-36 h-14 sm:w-44 sm:h-16 bg-slate-50 border-4 border-dashed border-slate-300 rounded-2xl flex items-center justify-center text-slate-400 font-extrabold text-xs sm:text-sm text-center px-2 transition-all">
+                待機中…
+              </div>
+            </div>
+
+            <!-- 右：次へボタン固定スロット -->
+            <div class="w-32 sm:w-40 shrink-0 flex items-center justify-center">
+              <button id="common-next-btn" onclick="nextCommonRound()" class="btn-pop bg-violet-600 hover:bg-violet-700 text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-full shadow-md whitespace-nowrap" style="visibility: hidden;">
+                つぎへ ▶
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           4. 教科書チャレンジ画面（コーラル・ピーチ系・計50問）
+           ================================================================ -->
+      <section id="screen-textbook" class="hidden w-full h-full flex flex-col">
+        <div class="bg-white rounded-2xl border-4 border-orange-300 shadow-md p-3 sm:p-4 flex flex-col justify-between h-full">
+          <!-- 上部情報 -->
+          <div style="flex-shrink: 0;" class="flex items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="bg-orange-500 text-white font-bold text-xs px-2.5 py-0.5 rounded-full">
+                もんだい <span id="tb-index">1</span> / <span id="tb-total">50</span>
+              </span>
+              <span id="tb-badge" class="bg-amber-100 text-amber-800 font-bold text-xs px-2.5 py-0.5 rounded-full border border-amber-300">公約数</span>
+            </div>
+            <button onclick="toggleTbHint()" class="btn-pop bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-xs px-3 py-1 rounded-full border-2 border-amber-300">
+              💡 ヒント
+            </button>
+          </div>
+
+          <!-- イラスト＆問題文 -->
+          <div style="flex-shrink: 0;" class="w-full flex items-center justify-center gap-5 bg-orange-50 rounded-xl p-4 sm:p-5 border-2 border-orange-200 mb-2">
+            <div id="tb-visual" class="w-24 h-24 sm:w-28 sm:h-28 shrink-0 bg-white rounded-xl border-2 border-orange-200 flex items-center justify-center">
+              <!-- SVG -->
+            </div>
+            <div class="flex-1 text-left">
+              <h3 id="tb-title" class="font-extrabold text-orange-700 text-lg sm:text-2xl mb-1.5">問題タイトル</h3>
+              <p id="tb-question" class="text-slate-800 font-bold text-base sm:text-xl leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- ヒント表示（約数パネル付き） -->
+          <div id="tb-hint-box" style="flex-shrink: 0;" class="hidden w-full bg-amber-50 border-2 border-amber-300 rounded-xl px-4 py-2.5 mb-2 text-amber-900 text-sm sm:text-base font-bold">
+            <div id="tb-hint-text" class="mb-2"></div>
+            <div id="tb-hint-panels" class="flex flex-col gap-1.5"></div>
+          </div>
+
+          <!-- 選択肢ボタン -->
+          <div id="tb-options" style="flex-shrink: 0;" class="w-full grid grid-cols-2 sm:grid-cols-4 gap-3 mb-2">
+            <!-- JSで生成 -->
+          </div>
+
+          <!-- 正解・解説エリア -->
+          <div id="tb-feedback" class="hidden w-full flex-1 min-h-0 rounded-xl p-3.5 sm:p-4 border-2 flex items-center justify-between gap-4 overflow-hidden">
+            <div class="text-left min-w-0">
+              <div id="tb-feedback-title" class="font-extrabold text-base sm:text-lg mb-0.5"></div>
+              <p id="tb-feedback-text" class="text-xs sm:text-sm font-bold leading-relaxed"></p>
+            </div>
+            <div id="tb-diagram" class="shrink-0"></div>
+          </div>
+
+          <div style="flex-shrink: 0;" class="text-center mt-1">
+            <button id="tb-next-btn" onclick="nextTextbookRound()" class="hidden btn-pop bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-base sm:text-lg px-7 py-2.5 rounded-full shadow">
+              次の問題へ ▶
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           5. ゴール画面（クリーム〜シャンパン〜ゴールド系クリア証）
+           ================================================================ -->
+      <section id="screen-goal" class="hidden w-full h-full flex flex-col items-center justify-center text-center gap-3 p-2">
+        <div id="goal-certificate" class="relative bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 rounded-3xl border-[6px] border-amber-300 shadow-2xl px-8 py-6 sm:px-12 sm:py-8 max-w-3xl w-full overflow-hidden">
+          <!-- 内側の二重飾り枠 -->
+          <div class="absolute inset-2 sm:inset-3 border-2 border-dashed border-amber-400/80 rounded-2xl pointer-events-none"></div>
+          <!-- 四隅のキラキラ -->
+          <span class="absolute top-3 left-4 text-xl sm:text-2xl text-amber-400 pointer-events-none">✦</span>
+          <span class="absolute top-3 right-4 text-xl sm:text-2xl text-amber-400 pointer-events-none">✦</span>
+          <span class="absolute bottom-3 left-4 text-xl sm:text-2xl text-amber-400 pointer-events-none">✦</span>
+          <span class="absolute bottom-3 right-4 text-xl sm:text-2xl text-amber-400 pointer-events-none">✦</span>
+
+          <div class="relative z-10 flex flex-col items-center gap-3 sm:gap-4">
+            <div class="inline-block bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-300 text-amber-950 font-extrabold text-xs sm:text-sm px-7 pt-2 pb-2.5 rounded-full shadow tracking-widest leading-normal">
+              💎 クリア証明書 💎
+            </div>
+            <div class="text-4xl sm:text-5xl leading-none drop-shadow">👑🏆👑</div>
+            <h2 id="goal-title" class="text-2xl sm:text-4xl font-extrabold text-amber-700 tracking-wide leading-tight drop-shadow-sm">
+              公約数研究博士
+            </h2>
+            <div id="goal-course-name" class="inline-block bg-white/95 border-2 border-purple-300 text-purple-700 font-extrabold text-sm sm:text-lg px-6 pt-2 pb-2.5 rounded-full leading-normal shadow-sm">
+              公約数コース クリア！
+            </div>
+            <p id="goal-clear-msg" class="text-slate-700 font-bold text-xs sm:text-base leading-normal">
+              10問全部クリア！ 💎を 10こ 集めたよ！
+            </p>
+            <div class="text-xl sm:text-3xl tracking-widest leading-none drop-shadow-sm">
+              💎💎💎💎💎💎💎💎💎💎
+            </div>
+            <div class="inline-block text-xs sm:text-sm font-bold text-amber-900 bg-amber-100 px-6 pt-2 pb-2.5 rounded-full leading-normal border border-amber-200">
+              <span id="goal-date">2026年12月29日</span>
+              <span class="mx-2">／</span>
+              <span>公約数研究所</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ボタンはクリア証の外に配置 -->
+        <div class="flex items-center gap-3 shrink-0">
+          <button id="btn-save-cert" onclick="saveCertificateImage()" class="btn-pop bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm sm:text-base px-6 py-2.5 rounded-full shadow-lg border-2 border-white">
+            📸 画像で保存
+          </button>
+          <button onclick="resetAndGoHome()" class="btn-pop bg-teal-500 hover:bg-teal-600 text-white font-extrabold text-sm sm:text-base px-8 py-2.5 rounded-full shadow-lg border-2 border-white">
+            🏠 ホームに戻る
+          </button>
+          <button id="btn-goal-next" onclick="continueCurrentCourse()" class="btn-pop bg-violet-500 hover:bg-violet-600 text-white font-extrabold text-sm sm:text-base px-6 py-2.5 rounded-full shadow-lg border-2 border-white">
+            次の問題へ ▶
+          </button>
+        </div>
+        <p id="cert-save-msg" class="text-xs sm:text-sm font-bold text-amber-800 h-4"></p>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 共通状態・サウンド・UIユーティリティ
+    // =========================================================================
+    const MAX_MOONS = 10;
+    let currentCourse = null;
+    let moonCount = 0;
+    let courseTotalClears = { divisor: 0, common: 0, textbook: 0 };
+    let isMuted = false;
+    let audioCtx = null;
+
+    // ドレミファソラシド（8音階）
+    const SCALE_NOTES = [
+      { name: 'ド', freq: 261.63 },
+      { name: 'レ', freq: 293.66 },
+      { name: 'ミ', freq: 329.63 },
+      { name: 'ファ', freq: 349.23 },
+      { name: 'ソ', freq: 392.00 },
+      { name: 'ラ', freq: 440.00 },
+      { name: 'シ', freq: 493.88 },
+      { name: 'ド', freq: 523.25 }
+    ];
+
+    // 重複なしで一巡するまでランダムに出題するデッキ
+    class QuestionDeck {
+      constructor(items) {
+        this.items = [...items];
+        this.queue = [];
+      }
+      shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+      next() {
+        if (this.queue.length === 0) {
+          this.queue = this.shuffle([...this.items]);
+        }
+        return this.queue.pop();
+      }
+      reset() {
+        this.queue = [];
+      }
+    }
+
+    function getDivisors(n) {
+      const res = [];
+      for (let i = 1; i <= n; i++) {
+        if (n % i === 0) res.push(i);
+      }
+      return res;
+    }
+
+    function gcd(a, b) {
+      return b === 0 ? a : gcd(b, a % b);
+    }
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function toggleMute() {
+      isMuted = !isMuted;
+      document.getElementById('mute-icon').textContent = isMuted ? '🔇' : '🔊';
+      document.getElementById('mute-text').textContent = isMuted ? '音OFF' : '音ON';
+    }
+
+    function playTone(freq, duration = 0.22, type = 'triangle', volume = 0.18, delay = 0) {
+      if (isMuted) return;
+      try {
+        ensureAudio();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(volume, audioCtx.currentTime + delay + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + delay);
+        osc.stop(audioCtx.currentTime + delay + duration + 0.02);
+      } catch (e) {}
+    }
+
+    function playNote(index) {
+      const note = SCALE_NOTES[index % SCALE_NOTES.length];
+      playTone(note.freq, 0.28, 'triangle', 0.22);
+      return note;
+    }
+
+    function playWrongSound() {
+      playTone(170, 0.16, 'sawtooth', 0.12, 0);
+      playTone(140, 0.22, 'sawtooth', 0.12, 0.1);
+    }
+
+    function playSparkleSound() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        playTone(f, 0.25, 'sine', 0.16, i * 0.06);
+      });
+    }
+
+    function playFanfareSound() {
+      [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, i) => {
+        playTone(f, i === 5 ? 0.55 : 0.18, 'triangle', 0.2, i * 0.11);
+      });
+    }
+
+    // 画面切り替え
+    function showScreen(id) {
+      ['screen-home', 'screen-divisor', 'screen-common', 'screen-textbook', 'screen-goal'].forEach(s => {
+        const el = document.getElementById(s);
+        if (el) el.classList.toggle('hidden', s !== id);
+      });
+      const isHome = id === 'screen-home';
+      document.getElementById('btn-home').classList.toggle('hidden', isHome);
+      document.getElementById('header-course-badge').classList.toggle('hidden', isHome);
+    }
+
+    function goHome() {
+      currentCourse = null;
+      showScreen('screen-home');
+    }
+
+    function resetAndGoHome() {
+      moonCount = 0;
+      renderMoonSlots();
+      goHome();
+    }
+
+    function continueCurrentCourse() {
+      moonCount = 0;
+      renderMoonSlots();
+      if (currentCourse === 'divisor') {
+        showScreen('screen-divisor');
+        nextDivisorRound();
+      } else if (currentCourse === 'common') {
+        showScreen('screen-common');
+        nextCommonRound();
+      } else if (currentCourse === 'textbook') {
+        showScreen('screen-textbook');
+        nextTextbookRound();
+      } else {
+        goHome();
+      }
+    }
+
+    function startCourse(course) {
+      ensureAudio();
+      currentCourse = course;
+      moonCount = 0;
+      courseTotalClears[course] = 0;
+      renderMoonSlots();
+      const badge = document.getElementById('header-course-badge');
+      if (course === 'divisor') {
+        badge.textContent = '約数コース';
+        divisorDeck.reset();
+        showScreen('screen-divisor');
+        nextDivisorRound();
+      } else if (course === 'common') {
+        badge.textContent = '公約数コース';
+        commonTotalRounds = 0;
+        commonPairDeck.reset();
+        commonTripleDeck.reset();
+        showScreen('screen-common');
+        nextCommonRound();
+      } else if (course === 'textbook') {
+        badge.textContent = '教科書チャレンジ';
+        textbookDeck.reset();
+        showScreen('screen-textbook');
+        nextTextbookRound();
+      }
+    }
+
+    // 💎スロット描画
+    function renderMoonSlots() {
+      const wrap = document.getElementById('moon-slots');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      for (let i = 0; i < MAX_MOONS; i++) {
+        const sp = document.createElement('span');
+        sp.id = `moon-slot-${i}`;
+        sp.className = 'text-base sm:text-lg leading-none transition-transform';
+        if (i < moonCount) {
+          sp.textContent = '💎';
+          sp.style.opacity = '1';
+        } else {
+          sp.textContent = '💎';
+          sp.style.opacity = '0.22';
+          sp.style.filter = 'grayscale(100%)';
+        }
+        wrap.appendChild(sp);
+      }
+      document.getElementById('moon-count-label').textContent = `${moonCount}/${MAX_MOONS}`;
+    }
+
+    function addMoon(delayMs = 0) {
+      setTimeout(() => {
+        if (moonCount < MAX_MOONS) {
+          moonCount++;
+          renderMoonSlots();
+          const slot = document.getElementById(`moon-slot-${moonCount - 1}`);
+          if (slot) {
+            slot.classList.remove('slot-glow');
+            void slot.offsetWidth;
+            slot.classList.add('slot-glow');
+          }
+        }
+        if (moonCount >= MAX_MOONS) {
+          setTimeout(showGoalScreen, 650);
+        }
+      }, delayMs);
+    }
+
+    // 飛んでいく💎アニメーション
+    function animateSingleMoonFromElement(el, onLand) {
+      if (!el) {
+        if (onLand) onLand();
+        return;
+      }
+      const targetSlot = document.getElementById(`moon-slot-${Math.min(moonCount, MAX_MOONS - 1)}`) || document.getElementById('moon-slots');
+      const r1 = el.getBoundingClientRect();
+      const r2 = targetSlot.getBoundingClientRect();
+      const moon = document.createElement('div');
+      moon.className = 'flying-moon';
+      moon.textContent = '💎';
+      const sx = r1.left + r1.width / 2;
+      const sy = r1.top + r1.height / 2;
+      const ex = r2.left + r2.width / 2;
+      const ey = r2.top + r2.height / 2;
+      moon.style.left = `${sx}px`;
+      moon.style.top = `${sy}px`;
+      moon.style.transform = 'translate(-50%, -50%) scale(0.9)';
+      document.body.appendChild(moon);
+
+      const duration = 650;
+      const start = performance.now();
+      function step(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        const x = sx + (ex - sx) * ease;
+        const y = sy + (ey - sy) * ease - Math.sin(t * Math.PI) * 90;
+        moon.style.left = `${x}px`;
+        moon.style.top = `${y}px`;
+        moon.style.transform = `translate(-50%, -50%) scale(${1.1 - t * 0.5}) rotate(${t * 360}deg)`;
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else {
+          moon.remove();
+          if (onLand) onLand();
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    // 紙吹雪
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ['#fde047', '#5eead4', '#c4b5fd', '#fdba74', '#f9a8d4', '#a7f3d0'];
+      const pieces = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 200,
+        w: 8 + Math.random() * 8,
+        h: 5 + Math.random() * 6,
+        vy: 3 + Math.random() * 4,
+        vx: (Math.random() - 0.5) * 3,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 0.2,
+        color: colors[Math.floor(Math.random() * colors.length)]
+      }));
+      let frames = 0;
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vr;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 180) requestAnimationFrame(draw);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      requestAnimationFrame(draw);
+    }
+
+    function showGoalScreen() {
+      playFanfareSound();
+      launchConfetti();
+      if (currentCourse) {
+        courseTotalClears[currentCourse] = (courseTotalClears[currentCourse] || 0) + MAX_MOONS;
+      }
+      const totalCleared = courseTotalClears[currentCourse] || MAX_MOONS;
+      const level = Math.floor(totalCleared / MAX_MOONS);
+
+      const titles = {
+        divisor: '約数鑑定士',
+        common: '公約数研究博士',
+        textbook: '公約数💎超💎名誉博士'
+      };
+      const names = {
+        divisor: '約数コース クリア！',
+        common: '公約数コース クリア！',
+        textbook: '教科書チャレンジ クリア！'
+      };
+      const baseTitle = titles[currentCourse] || '公約数博士';
+      const badgeHtml = `<span class="relative inline-flex items-center justify-center align-middle ml-1.5" style="width: 1.3em; height: 1.3em; line-height: 1;"><span style="font-size: 1.25em;">💎</span><span class="absolute font-extrabold text-sky-950" style="font-size: 0.52em; top: 53%; left: 50%; transform: translate(-50%, -50%);">${level}</span></span>`;
+      document.getElementById('goal-title').innerHTML = `${baseTitle}${badgeHtml}`;
+      document.getElementById('goal-course-name').textContent = names[currentCourse] || 'クリア！';
+      document.getElementById('goal-clear-msg').textContent = `${totalCleared}問全部クリア！ 💎を ${totalCleared}こ 集めたよ！`;
+      const now = new Date();
+      document.getElementById('goal-date').textContent = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日`;
+      document.getElementById('cert-save-msg').textContent = '';
+      showScreen('screen-goal');
+    }
+
+    async function saveCertificateImage() {
+      const msg = document.getElementById('cert-save-msg');
+      const target = document.getElementById('goal-certificate');
+      if (typeof html2canvas === 'undefined' || !target) {
+        msg.textContent = '画像保存の準備ができませんでした。';
+        return;
+      }
+      try {
+        msg.textContent = '画像を作成中…';
+        const canvas = await html2canvas(target, { scale: 2, backgroundColor: null });
+        const link = document.createElement('a');
+        link.download = 'kouyakusuu_master.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        msg.textContent = 'クリア証明書を保存しました！';
+      } catch (e) {
+        msg.textContent = '保存に失敗しました。スクリーンショットで保存してね。';
+      }
+    }
+
+    // =========================================================================
+    // 2. コース1：約数コース
+    // =========================================================================
+    const DIVISOR_POOL = [9, 10, 12, 14, 15, 16, 18, 20, 21, 24, 28, 30, 32, 36, 40, 42, 48];
+    const divisorDeck = new QuestionDeck(DIVISOR_POOL);
+    let currentDivTarget = 12;
+    let currentDivList = [];
+    let divFound = [];
+    let divCleared = false;
+
+    function nextDivisorRound() {
+      currentDivTarget = divisorDeck.next();
+      currentDivList = getDivisors(currentDivTarget);
+      divFound = [];
+      divCleared = false;
+
+      document.getElementById('div-target-label').textContent = currentDivTarget;
+      document.getElementById('div-progress-badge').textContent = `0 / ${currentDivList.length} こ`;
+      const guide = document.getElementById('div-guide');
+      guide.className = 'bg-teal-50 border-2 border-teal-300 text-teal-900 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center';
+      guide.textContent = `小さい数からじゅんにタップしよう！（1と、もとの整数 ${currentDivTarget} も約数に入れるよ）`;
+
+      const grid = document.getElementById('div-grid');
+      grid.innerHTML = '';
+      for (let i = 1; i <= currentDivTarget; i++) {
+        const btn = document.createElement('button');
+        btn.className = 'num-cell';
+        btn.id = `div-cell-${i}`;
+        btn.innerHTML = `<span>${i}</span>`;
+        btn.onclick = () => onDivisorTap(i, btn);
+        grid.appendChild(btn);
+      }
+    }
+
+    function onDivisorTap(n, btn) {
+      if (divCleared || divFound.includes(n)) return;
+      const expected = currentDivList[divFound.length];
+      const guide = document.getElementById('div-guide');
+
+      if (n === expected) {
+        divFound.push(n);
+        btn.classList.add('correct');
+        playNote(divFound.length - 1);
+        document.getElementById('div-progress-badge').textContent = `${divFound.length} / ${currentDivList.length} こ`;
+        const remain = currentDivList.length - divFound.length;
+
+        if (remain > 0) {
+          guide.className = 'bg-amber-50 border-2 border-amber-400 text-amber-900 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center';
+          guide.textContent = `せいかい！ ${currentDivTarget} ÷ ${n} ＝ ${currentDivTarget / n}！ あと ${remain}こ！`;
+        } else {
+          divCleared = true;
+          playSparkleSound();
+          guide.className = 'bg-emerald-50 border-2 border-emerald-400 text-emerald-900 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center';
+          guide.textContent = `💎 コンプリート！ ${currentDivTarget} の約数は全部で ${currentDivList.length}こ だよ！`;
+          divFound.forEach((val, idx) => {
+            const cell = document.getElementById(`div-cell-${val}`);
+            setTimeout(() => {
+              animateSingleMoonFromElement(cell, idx === divFound.length - 1 ? () => {
+                addMoon(0);
+                if (moonCount < MAX_MOONS) {
+                  setTimeout(nextDivisorRound, 900);
+                }
+              } : null);
+            }, idx * 100);
+          });
+        }
+      } else {
+        playWrongSound();
+        btn.classList.remove('shake');
+        void btn.offsetWidth;
+        btn.classList.add('shake');
+        guide.className = 'bg-rose-50 border-2 border-rose-300 text-rose-800 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center';
+        guide.textContent = currentDivTarget % n === 0
+          ? `おしい！ ${n} より小さい約数がまだあるよ！`
+          : `おしい！ ${currentDivTarget} は ${n} でわり切れないよ！`;
+      }
+    }
+
+    // =========================================================================
+    // 3. コース2：公約数コース（10の倍数問目は3つの数）
+    // =========================================================================
+    const COMMON_PAIR_POOL = [
+      [12, 18], [15, 20], [12, 16], [8, 12], [6, 18], [10, 15],
+      [18, 24], [24, 36], [16, 24], [20, 30], [14, 21], [12, 30],
+      [4, 15], [5, 8], [18, 30], [20, 28]
+    ];
+    const COMMON_TRIPLE_POOL = [
+      [12, 18, 24], [8, 12, 16], [10, 20, 30], [6, 12, 18], [12, 24, 36], [15, 30, 45]
+    ];
+
+    const commonPairDeck = new QuestionDeck(COMMON_PAIR_POOL);
+    const commonTripleDeck = new QuestionDeck(COMMON_TRIPLE_POOL);
+    let commonTotalRounds = 0;
+    let commonCurrentNums = [12, 18];
+    let commonGCD = 6;
+    let commonTargets = [];
+    let commonFound = [];
+    let commonStep = 1;
+    let commonCleared = false;
+
+    function nextCommonRound() {
+      commonTotalRounds++;
+      const isTriple = (commonTotalRounds % 10 === 0);
+      commonFound = [];
+      commonStep = 1;
+      commonCleared = false;
+
+      if (isTriple) {
+        commonCurrentNums = [...commonTripleDeck.next()].sort((a, b) => a - b);
+        commonGCD = gcd(gcd(commonCurrentNums[0], commonCurrentNums[1]), commonCurrentNums[2]);
+      } else {
+        commonCurrentNums = [...commonPairDeck.next()].sort((a, b) => a - b);
+        commonGCD = gcd(commonCurrentNums[0], commonCurrentNums[1]);
+      }
+
+      const small = commonCurrentNums[0];
+      const large = commonCurrentNums[commonCurrentNums.length - 1];
+      const smallDivs = getDivisors(small);
+      const largeDivs = getDivisors(large);
+      commonTargets = smallDivs.filter(v => commonCurrentNums.every(n => n % v === 0));
+
+      document.getElementById('common-step-badge').textContent = isTriple ? `ラスト${commonTotalRounds}問目` : 'STEP 1';
+      document.getElementById('common-nums-label').textContent = isTriple
+        ? `${commonCurrentNums[0]} と ${commonCurrentNums[1]} と ${commonCurrentNums[2]}`
+        : `${small} と ${large}`;
+
+      const guide = document.getElementById('common-guide');
+      guide.className = 'bg-violet-50 border-2 border-violet-300 text-violet-950 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center shadow-sm truncate';
+      guide.textContent = isTriple
+        ? '下（いちばん小さい数）の約数から、3つの数に共通する公約数をすべてタップしよう！'
+        : '下（小さいほうの数）の約数から、公約数をすべてタップしよう！';
+
+      // 参考1（大きいほうの数の約数）
+      document.getElementById('common-row1-title').textContent = `${large} の約数`;
+      const row1 = document.getElementById('common-row1');
+      row1.innerHTML = '';
+      largeDivs.forEach(v => {
+        const d = document.createElement('div');
+        d.className = 'px-3 py-1 rounded-lg bg-white border-2 border-teal-200 text-teal-900 font-extrabold text-sm sm:text-base';
+        d.textContent = v;
+        row1.appendChild(d);
+      });
+
+      // 参考2（3つの数のときのみ中間の数の約数を表示）
+      const midWrap = document.getElementById('common-row-mid-wrap');
+      if (isTriple) {
+        midWrap.classList.remove('hidden');
+        document.getElementById('common-row-mid-title').textContent = `${commonCurrentNums[1]} の約数`;
+        const rowMid = document.getElementById('common-row-mid');
+        rowMid.innerHTML = '';
+        getDivisors(commonCurrentNums[1]).forEach(v => {
+          const d = document.createElement('div');
+          d.className = 'px-3 py-1 rounded-lg bg-white border-2 border-indigo-200 text-indigo-900 font-extrabold text-sm sm:text-base';
+          d.textContent = v;
+          rowMid.appendChild(d);
+        });
+      } else {
+        midWrap.classList.add('hidden');
+      }
+
+      // 操作エリア（いちばん小さい数の約数）
+      document.getElementById('common-row2-title').textContent = `${small} の約数`;
+      const row2 = document.getElementById('common-row2');
+      row2.innerHTML = '';
+      smallDivs.forEach(v => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-pop px-4 py-2 rounded-xl bg-white hover:bg-violet-100 border-2 border-violet-400 text-violet-900 font-extrabold text-base sm:text-lg shadow-sm min-w-[3.4rem]';
+        btn.textContent = v;
+        btn.onclick = () => onCommonTap(v, btn);
+        row2.appendChild(btn);
+      });
+
+      // 下部エリア初期化
+      const dragArea = document.getElementById('common-drag-area');
+      dragArea.className = 'bg-slate-100 border-4 border-dashed border-slate-300 rounded-2xl px-4 py-2 flex items-center justify-between gap-4 opacity-80 transition-colors';
+      document.getElementById('common-chips-label').textContent = '🔒 公約数をぜんぶ見つけると、ここからえらべるよ';
+      document.getElementById('common-chips').innerHTML = '<span class="text-xs font-bold text-slate-400">STEP 1 をクリアしよう！</span>';
+      const dropZone = document.getElementById('common-drop-zone');
+      dropZone.className = 'drop-zone w-36 h-14 sm:w-44 sm:h-16 bg-slate-50 border-4 border-dashed border-slate-300 rounded-2xl flex items-center justify-center text-slate-400 font-extrabold text-xs sm:text-sm text-center px-2 transition-all';
+      dropZone.textContent = '待機中…';
+      document.getElementById('common-next-btn').style.visibility = 'hidden';
+    }
+
+    function onCommonTap(val, btn) {
+      if (commonStep !== 1 || commonFound.includes(val)) return;
+      const guide = document.getElementById('common-guide');
+      if (commonTargets.includes(val)) {
+        commonFound.push(val);
+        btn.className = 'px-4 py-2 rounded-xl bg-yellow-200 border-2 border-amber-500 text-amber-900 font-extrabold text-base sm:text-lg shadow min-w-[3.4rem]';
+        playNote(commonFound.length - 1);
+        const remain = commonTargets.length - commonFound.length;
+        if (remain > 0) {
+          guide.textContent = `せいかい！ ${val} は公約数だよ！ あと ${remain}こ！`;
+        } else {
+          commonStep = 2;
+          playSparkleSound();
+          activateCommonStep2();
+        }
+      } else {
+        playWrongSound();
+        btn.classList.remove('shake');
+        void btn.offsetWidth;
+        btn.classList.add('shake');
+        guide.textContent = `おしい！ ${val} は上の「さんこう」の列にあるかな？`;
+      }
+    }
+
+    function activateCommonStep2() {
+      document.getElementById('common-step-badge').textContent = 'STEP 2';
+      const guide = document.getElementById('common-guide');
+      guide.className = 'bg-amber-50 border-2 border-amber-400 text-amber-950 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center shadow-sm truncate';
+      guide.textContent = '見つけた公約数の中から「最大公約数」をえらんでタップしよう！';
+
+      const dragArea = document.getElementById('common-drag-area');
+      dragArea.className = 'bg-amber-50 border-4 border-dashed border-amber-400 rounded-2xl px-4 py-2 flex items-center justify-between gap-4 transition-colors';
+      document.getElementById('common-chips-label').textContent = 'いちばん大きい公約数（最大公約数）をえらぼう！';
+      const dropZone = document.getElementById('common-drop-zone');
+      dropZone.className = 'drop-zone w-36 h-14 sm:w-44 sm:h-16 bg-white border-4 border-dashed border-amber-400 rounded-2xl flex items-center justify-center text-amber-600 font-extrabold text-xs sm:text-sm text-center px-2 transition-all';
+      dropZone.textContent = 'ここに入るよ！';
+
+      const chips = document.getElementById('common-chips');
+      chips.innerHTML = '';
+      [...commonFound].sort((a, b) => a - b).forEach(val => {
+        const chip = document.createElement('button');
+        chip.className = 'drag-chip btn-pop px-4 py-2 rounded-xl bg-white hover:bg-amber-100 border-2 border-amber-400 text-amber-900 font-extrabold text-base sm:text-lg shadow';
+        chip.textContent = val;
+        chip.onclick = () => checkCommonGCD(val, chip);
+        chips.appendChild(chip);
+      });
+    }
+
+    function checkCommonGCD(val, chip) {
+      if (commonCleared) return;
+      const guide = document.getElementById('common-guide');
+      const dropZone = document.getElementById('common-drop-zone');
+      if (val === commonGCD) {
+        commonCleared = true;
+        playSparkleSound();
+        dropZone.className = 'w-36 h-14 sm:w-44 sm:h-16 bg-yellow-200 border-4 border-amber-500 rounded-2xl flex items-center justify-center text-amber-900 font-extrabold text-xl sm:text-2xl shadow';
+        dropZone.textContent = `💎 ${val} 💎`;
+        guide.className = 'bg-emerald-50 border-2 border-emerald-400 text-emerald-950 font-extrabold text-xs sm:text-base px-4 py-1.5 rounded-xl text-center shadow-sm truncate';
+        guide.textContent = `💎 大正解！ 最大公約数は ${val} だよ！`;
+        animateSingleMoonFromElement(dropZone, () => {
+          addMoon(0);
+          if (moonCount < MAX_MOONS) {
+            document.getElementById('common-next-btn').style.visibility = 'visible';
+          }
+        });
+      } else {
+        playWrongSound();
+        chip.classList.remove('shake');
+        void chip.offsetWidth;
+        chip.classList.add('shake');
+        guide.textContent = `おしい！ ${val} より大きい公約数があるよ！`;
+      }
+    }
+
+    // =========================================================================
+    // 4. コース3：教科書チャレンジ（計50問を自動＋テンプレート生成）
+    // =========================================================================
+    const SVG_VASE = `<svg viewBox="0 0 100 100" width="80" height="80">
+      <circle cx="38" cy="30" r="11" fill="#fb7185"/><circle cx="62" cy="30" r="11" fill="#fef08a" stroke="#eab308" stroke-width="2"/>
+      <line x1="38" y1="41" x2="46" y2="62" stroke="#10b981" stroke-width="4"/><line x1="62" y1="41" x2="54" y2="62" stroke="#10b981" stroke-width="4"/>
+      <path d="M35 60 L65 60 L70 86 L30 86 Z" fill="#a7f3d0" stroke="#0d9488" stroke-width="3"/>
+    </svg>`;
+
+    const SVG_GRID = `<svg viewBox="0 0 100 100" width="80" height="80">
+      <rect x="20" y="18" width="60" height="64" rx="4" fill="#ede9fe" stroke="#7c3aed" stroke-width="3"/>
+      <line x1="40" y1="18" x2="40" y2="82" stroke="#a78bfa" stroke-width="2"/>
+      <line x1="60" y1="18" x2="60" y2="82" stroke="#a78bfa" stroke-width="2"/>
+      <line x1="20" y1="39" x2="80" y2="39" stroke="#a78bfa" stroke-width="2"/>
+      <line x1="20" y1="60" x2="80" y2="60" stroke="#a78bfa" stroke-width="2"/>
+    </svg>`;
+
+    const SVG_GROUP = `<svg viewBox="0 0 100 100" width="80" height="80">
+      <circle cx="30" cy="35" r="10" fill="#5eead4"/><rect x="20" y="47" width="20" height="24" rx="8" fill="#0d9488"/>
+      <circle cx="50" cy="30" r="10" fill="#fde047"/><rect x="40" y="42" width="20" height="28" rx="8" fill="#ca8a04"/>
+      <circle cx="70" cy="35" r="10" fill="#c4b5fd"/><rect x="60" y="47" width="20" height="24" rx="8" fill="#7c3aed"/>
+    </svg>`;
+
+    const SVG_SWEETS = `<svg viewBox="0 0 100 100" width="80" height="80">
+      <circle cx="36" cy="50" r="18" fill="#fed7aa" stroke="#ea580c" stroke-width="3"/>
+      <rect x="52" y="34" width="30" height="32" rx="6" fill="#fbcfe8" stroke="#db2777" stroke-width="3"/>
+      <text x="36" y="55" text-anchor="middle" font-size="11" font-weight="bold" fill="#9a3412">あめ</text>
+      <text x="67" y="55" text-anchor="middle" font-size="10" font-weight="bold" fill="#9d174d">チョコ</text>
+    </svg>`;
+
+    const SVG_TRIPLE = `<svg viewBox="0 0 100 100" width="80" height="80">
+      <circle cx="32" cy="40" r="20" fill="#ccfbf1" stroke="#0d9488" stroke-width="2"/>
+      <circle cx="68" cy="40" r="20" fill="#ede9fe" stroke="#7c3aed" stroke-width="2"/>
+      <circle cx="50" cy="70" r="20" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+      <text x="50" y="55" text-anchor="middle" font-size="13" font-weight="bold" fill="#334155">3つ</text>
+    </svg>`;
+
+    const SVG_TAPE = `<svg viewBox="0 0 100 100" width="80" height="80">
+      <rect x="12" y="32" width="76" height="14" rx="4" fill="#a7f3d0" stroke="#059669" stroke-width="2"/>
+      <rect x="12" y="54" width="54" height="14" rx="4" fill="#fde68a" stroke="#d97706" stroke-width="2"/>
+    </svg>`;
+
+    const SVG_PRIME = `<svg viewBox="0 0 100 100" width="80" height="80">
+      <circle cx="50" cy="50" r="34" fill="#fef9c3" stroke="#eab308" stroke-width="4"/>
+      <text x="50" y="58" text-anchor="middle" font-size="22" font-weight="bold" fill="#854d0e">約数</text>
+    </svg>`;
+
+    function makeOptions(ans, unit, candidates) {
+      const set = new Set([ans]);
+      candidates.forEach(c => { if (c > 0 && c !== ans && set.size < 4) set.add(c); });
+      let step = 1;
+      while (set.size < 4) {
+        if (ans + step > 0) set.add(ans + step);
+        step++;
+      }
+      return Array.from(set).sort((a, b) => a - b).map(v => `${v}${unit}`);
+    }
+
+    function buildSquareDiagram(h, w, side) {
+      const rows = h / side;
+      const cols = w / side;
+      let html = `<div class="bg-white p-2.5 rounded-xl border-2 border-violet-300 shadow-sm flex items-center gap-2">
+        <div class="text-xs font-extrabold text-violet-800 text-right leading-tight shrink-0">
+          たて ${h}cm<br>（${rows}まい）
+        </div>
+        <div class="flex flex-col items-center">
+          <div class="text-xs font-extrabold text-violet-800 mb-1">よこ ${w}cm（${cols}まい）</div>
+          <div class="grid gap-1" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr));">`;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const bg = (r + c) % 2 === 0 ? 'bg-teal-100 border-teal-400 text-teal-900' : 'bg-amber-100 border-amber-400 text-amber-900';
+          html += `<div class="tile-anim w-9 h-9 border-2 text-xs font-extrabold flex items-center justify-center rounded ${bg}" style="animation-delay:${(r * cols + c) * 0.05}s">${side}</div>`;
+        }
+      }
+      html += `</div></div></div>`;
+      return html;
+    }
+
+    function buildTextbookQuestions() {
+      const list = [];
+
+      // 1. 花びんに花を分ける（8問）
+      [[12, 18], [12, 16], [15, 20], [18, 24], [16, 24], [20, 30], [24, 36], [14, 21]].forEach(([a, b], i) => {
+        const g = gcd(a, b);
+        list.push({
+          badge: '花びん',
+          title: `花びんに花を分けよう ${i + 1}`,
+          question: `${a}本の赤い花と${b}本の白い花を、どちらも余りが出ないように同じ数ずつ花びんに入れます。花びんは最大で何個にできますか？`,
+          hint: `${a}と${b}の最大公約数をさがそう！`,
+          hintNums: [a, b],
+          options: makeOptions(g, '個', [g - 1, g + 2, Math.max(1, g - 2), g * 2]),
+          answer: `${g}個`,
+          explanation: `${a}と${b}の最大公約数は ${g} なので、最大 ${g}個の花びんに分けられます！`,
+          visual: SVG_VASE,
+          diagram: null
+        });
+      });
+
+      // 2. 方眼紙を正方形に分ける（8問：1辺の長さ＆枚数）
+      [[18, 12], [24, 16], [20, 15], [30, 18], [16, 12], [24, 18], [28, 21], [36, 24]].forEach(([h, w], i) => {
+        const g = gcd(h, w);
+        list.push({
+          badge: '方眼紙',
+          title: `正方形に分けよう ${i + 1}`,
+          question: `たて${h}cm、横${w}cmの方眼紙を、余りが出ないように同じ大きさの正方形に切ります。いちばん大きい正方形の1辺は何cmですか？`,
+          hint: `${h}と${w}の最大公約数が、いちばん大きい正方形の1辺になるよ！`,
+          hintNums: [w, h],
+          options: makeOptions(g, 'cm', [Math.max(1, g - 2), g + 2, g + 4, Math.floor(g / 2)]),
+          answer: `${g}cm`,
+          explanation: `${h}と${w}の最大公約数は ${g} なので、1辺 ${g}cm（たて${h / g}まい、横${w / g}まい）になります！`,
+          visual: SVG_GRID,
+          diagram: () => buildSquareDiagram(h, w, g)
+        });
+      });
+
+      // 3. 5年生と6年生のグループ分け（8問）
+      [[36, 48], [24, 32], [18, 27], [20, 28], [30, 45], [16, 28], [24, 40], [32, 48]].forEach(([a, b], i) => {
+        const g = gcd(a, b);
+        list.push({
+          badge: 'グループ分け',
+          title: `ダンスのグループ分け ${i + 1}`,
+          question: `5年生が${a}人、6年生が${b}人います。余る人が出ないように、それぞれ同じ人数ずつ分かれて混じったグループをつくります。できるだけ多くつくると何グループになりますか？`,
+          hint: `${a}と${b}の最大公約数をもとめよう！`,
+          hintNums: [a, b],
+          options: makeOptions(g, 'グループ', [Math.max(1, g - 2), g + 2, g + 4, Math.floor(g / 2)]),
+          answer: `${g}グループ`,
+          explanation: `${a}と${b}の最大公約数は ${g} なので、最大 ${g}グループ（5年生${a / g}人、6年生${b / g}人ずつ）できます！`,
+          visual: SVG_GROUP,
+          diagram: null
+        });
+      });
+
+      // 4. あめとチョコレートを配る（8問）
+      [[60, 48], [24, 36], [18, 30], [20, 32], [15, 25], [28, 42], [12, 20], [30, 40]].forEach(([a, b], i) => {
+        const g = gcd(a, b);
+        list.push({
+          badge: 'おかし配り',
+          title: `おかしを同じ数ずつ配ろう ${i + 1}`,
+          question: `あめ${a}個とチョコレート${b}個を、余りが出ないように、それぞれ同じ数ずつできるだけ多くの人に配ります。何人に配ることができますか？`,
+          hint: `${a}と${b}の最大公約数が答えだよ！`,
+          hintNums: [b, a],
+          options: makeOptions(g, '人', [Math.max(1, g - 2), g + 2, Math.floor(g / 2), g + 4]),
+          answer: `${g}人`,
+          explanation: `${a}と${b}の最大公約数は ${g} なので、最大 ${g}人に配ることができます！`,
+          visual: SVG_SWEETS,
+          diagram: null
+        });
+      });
+
+      // 5. テープを同じ長さに切る（6問）
+      [[18, 24], [12, 20], [16, 24], [14, 21], [20, 30], [18, 27]].forEach(([a, b], i) => {
+        const g = gcd(a, b);
+        list.push({
+          badge: '長さ',
+          title: `テープを切り分けよう ${i + 1}`,
+          question: `長さ${a}cmと${b}cmの2本のテープを、余りが出ないように同じ長さに切ります。できるだけ長くすると、1本何cmになりますか？`,
+          hint: `${a}と${b}の最大公約数をさがそう！`,
+          hintNums: [a, b],
+          options: makeOptions(g, 'cm', [Math.max(1, g - 1), g + 1, g + 2, Math.floor(g / 2)]),
+          answer: `${g}cm`,
+          explanation: `${a}と${b}の最大公約数は ${g} なので、1本 ${g}cm になります！`,
+          visual: SVG_TAPE,
+          diagram: null
+        });
+      });
+
+      // 6. 3つの数の最大公約数（6問）
+      [[12, 18, 24], [8, 12, 16], [10, 20, 30], [6, 12, 18], [15, 30, 45], [12, 24, 36]].forEach(([a, b, c], i) => {
+        const g = gcd(gcd(a, b), c);
+        list.push({
+          badge: '3つの数',
+          title: `3つの数の最大公約数 ${i + 1}`,
+          question: `${a}と${b}と${c}の公約数のうち、いちばん大きい数（最大公約数）はいくつですか？`,
+          hint: `いちばん小さい「${a}」の約数から、${b}も${c}もわり切れる数をさがそう！`,
+          hintNums: [a, b, c],
+          options: makeOptions(g, '', [Math.max(1, g - 1), g + 1, g + 2, Math.floor(g / 2)]),
+          answer: `${g}`,
+          explanation: `${a}と${b}と${c}の最大公約数は ${g} です！`,
+          visual: SVG_TRIPLE,
+          diagram: null
+        });
+      });
+
+      // 7. 約数の個数・素数（6問）
+      [
+        { n: 12, ans: '6個', ex: '12の約数は 1, 2, 3, 4, 6, 12 の6個です！' },
+        { n: 13, ans: '2個', ex: '13の約数は 1 と 13 の2個だけです（このような数を素数といいます）！' },
+        { n: 9,  ans: '3個', ex: '9の約数は 1, 3, 9 の3個です！' },
+        { n: 18, ans: '6個', ex: '18の約数は 1, 2, 3, 6, 9, 18 の6個です！' },
+        { n: 20, ans: '6個', ex: '20の約数は 1, 2, 4, 5, 10, 20 の6個です！' },
+        { n: 7,  ans: '2個', ex: '7の約数は 1 と 7 の2個だけです（素数といいます）！' }
+      ].forEach((item, i) => {
+        list.push({
+          badge: '約数と素数',
+          title: `約数の個数 ${i + 1}`,
+          question: `${item.n}の約数は全部で何個ありますか？`,
+          hint: `1と${item.n}もわすれずに数えよう！`,
+          hintNums: [item.n],
+          options: ['2個', '3個', '4個', '6個'],
+          answer: item.ans,
+          explanation: item.ex,
+          visual: SVG_PRIME,
+          diagram: null
+        });
+      });
+
+      return list;
+    }
+
+    const TEXTBOOK_QUESTIONS = buildTextbookQuestions();
+    const textbookDeck = new QuestionDeck(TEXTBOOK_QUESTIONS.map((_, i) => i));
+    let tbCurrentIndex = 0;
+    let tbAnswered = false;
+
+    function nextTextbookRound() {
+      tbCurrentIndex = textbookDeck.next();
+      tbAnswered = false;
+      const q = TEXTBOOK_QUESTIONS[tbCurrentIndex];
+
+      document.getElementById('tb-index').textContent = TEXTBOOK_QUESTIONS.length - textbookDeck.queue.length;
+      document.getElementById('tb-total').textContent = TEXTBOOK_QUESTIONS.length;
+      document.getElementById('tb-badge').textContent = q.badge;
+      document.getElementById('tb-title').textContent = q.title;
+      document.getElementById('tb-question').textContent = q.question;
+      document.getElementById('tb-visual').innerHTML = q.visual;
+      document.getElementById('tb-hint-text').textContent = `💡 ヒント：${q.hint}`;
+
+      const hintPanels = document.getElementById('tb-hint-panels');
+      hintPanels.innerHTML = '';
+      if (q.hintNums && q.hintNums.length > 0) {
+        const badgeColors = ['border-teal-300 text-teal-700', 'border-violet-300 text-violet-700', 'border-amber-300 text-amber-700'];
+        q.hintNums.forEach((num, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-2 bg-white/80 rounded-lg px-2 py-1 border border-amber-200';
+          const label = document.createElement('span');
+          label.className = `shrink-0 w-20 text-center text-xs font-extrabold bg-white border-2 rounded-lg py-0.5 ${badgeColors[idx % badgeColors.length]}`;
+          label.textContent = `${num}の約数`;
+          row.appendChild(label);
+
+          const numsWrap = document.createElement('div');
+          numsWrap.className = 'flex flex-wrap gap-1';
+          getDivisors(num).forEach(v => {
+            const chip = document.createElement('span');
+            chip.className = 'inline-block min-w-[2rem] px-1.5 text-center text-xs sm:text-sm font-extrabold bg-white border border-slate-300 rounded-md py-0.5 text-slate-700';
+            chip.textContent = v;
+            numsWrap.appendChild(chip);
+          });
+          row.appendChild(numsWrap);
+          hintPanels.appendChild(row);
+        });
+      }
+
+      document.getElementById('tb-hint-box').classList.add('hidden');
+      document.getElementById('tb-feedback').classList.add('hidden');
+      document.getElementById('tb-next-btn').classList.add('hidden');
+
+      const opts = document.getElementById('tb-options');
+      opts.innerHTML = '';
+      q.options.forEach(opt => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-pop bg-white hover:bg-orange-50 border-2 border-orange-300 rounded-xl py-3 px-4 text-base sm:text-xl font-extrabold text-slate-800 shadow-sm';
+        btn.textContent = opt;
+        btn.onclick = () => onTextbookAnswer(opt, btn);
+        opts.appendChild(btn);
+      });
+    }
+
+    function toggleTbHint() {
+      document.getElementById('tb-hint-box').classList.toggle('hidden');
+    }
+
+    function onTextbookAnswer(selected, btn) {
+      if (tbAnswered) return;
+      const q = TEXTBOOK_QUESTIONS[tbCurrentIndex];
+      const fb = document.getElementById('tb-feedback');
+      const fbTitle = document.getElementById('tb-feedback-title');
+      const fbText = document.getElementById('tb-feedback-text');
+      const diag = document.getElementById('tb-diagram');
+
+      if (selected === q.answer) {
+        tbAnswered = true;
+        playSparkleSound();
+        btn.className = 'bg-yellow-200 border-2 border-amber-500 rounded-xl py-3 px-4 text-base sm:text-xl font-extrabold text-amber-900 shadow';
+        fb.className = 'flex-1 min-h-0 rounded-xl p-3.5 sm:p-4 border-2 flex items-center justify-between gap-4 bg-emerald-50 border-emerald-300 text-emerald-900';
+        fbTitle.textContent = '💎 大正解！ 💎';
+        fbText.textContent = q.explanation;
+        diag.innerHTML = q.diagram ? q.diagram() : '';
+        fb.classList.remove('hidden');
+        document.getElementById('tb-next-btn').classList.remove('hidden');
+        animateSingleMoonFromElement(btn, () => addMoon(0));
+      } else {
+        playWrongSound();
+        btn.classList.remove('shake');
+        void btn.offsetWidth;
+        btn.classList.add('shake');
+        fb.className = 'flex-1 min-h-0 rounded-xl p-3.5 sm:p-4 border-2 flex items-center justify-between gap-4 bg-rose-50 border-rose-300 text-rose-800';
+        fbTitle.textContent = 'おしい！ もういちど かんがえてみよう。';
+        fbText.textContent = 'ヒントボタンもおしてみてね。';
+        diag.innerHTML = '';
+        fb.classList.remove('hidden');
+      }
+    }
+
+    // 初期化
+    window.addEventListener('DOMContentLoaded', () => {
+      renderMoonSlots();
+    });
+  </script>
+</body>
+</html>
